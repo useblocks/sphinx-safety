@@ -3,15 +3,15 @@
 Custom Sphinx-Needs dynamic functions for the safety classification docs.
 
 ``calculate_tcl`` computes the Tool Confidence Level (TCL) for a ``usecase``
-need according to ISO 26262-8:2018 Annex B.
+need according to ISO 26262-8:2018, clause 11.4.5, Table 3.
 """
 
-# ISO 26262-8:2018 Annex B — Tool Confidence Level lookup table.
+# ISO 26262-8:2018, clause 11.4.5, Table 3 — Tool Confidence Level lookup table.
 # Key: (TI, TD) → TCL  (all values as strings)
 _TCL_TABLE: dict[tuple[str, str], str] = {
     ("1", "1"): "1",
     ("1", "2"): "1",
-    ("1", "3"): "2",
+    ("1", "3"): "1",
     ("2", "1"): "1",
     ("2", "2"): "2",
     ("2", "3"): "3",
@@ -21,13 +21,18 @@ _TCL_TABLE: dict[tuple[str, str], str] = {
 def calculate_tcl(app, need, needs, *args, **kwargs):
     """Return the Tool Confidence Level (TCL) for a ``usecase`` need.
 
-    Reads ``ti`` from the use case and the ``td`` field from every linked
-    ``feature`` (field ``features``). The worst-case TD (highest numeric
-    value) across all features is used together with TI to look up the TCL
-    according to ISO 26262-8:2018 Annex B.
+    Reads ``ti`` from the use case. TI1 gives ``"1"`` whatever the linked
+    features are. For TI2 the worst-case TD (highest numeric value) of the
+    ``td`` fields of all linked ``feature`` needs (field ``features``) is
+    looked up according to ISO 26262-8:2018, clause 11.4.5, Table 3.
+    Features with ``si`` = ``no`` are skipped. Features with ``si`` unset
+    (undetermined) and no numeric TD are skipped too, which is not
+    conservative: such a feature cannot raise the TCL.
 
-    Returns ``"tbd"`` when TI is not set or when none of the linked features
-    carry a numeric TD value yet.
+    Returns ``"tbd"`` when TI is missing or invalid. For TI2 it also returns
+    ``"tbd"`` when there are no linked features, a linked feature ID is
+    unknown, a feature with ``si`` = ``yes`` has no numeric TD, or no linked
+    feature that is not skipped carries a numeric TD.
     """
     if need is None:
         return "tbd"
@@ -35,6 +40,8 @@ def calculate_tcl(app, need, needs, *args, **kwargs):
     ti = (need.get("ti") or "").strip()
     if ti not in ("1", "2"):
         return "tbd"
+    if ti == "1":
+        return "1"
 
     feature_ids = need.get("features") or []
     if not feature_ids:
@@ -44,7 +51,7 @@ def calculate_tcl(app, need, needs, *args, **kwargs):
     for fid in feature_ids:
         feature = needs.get(fid)
         if feature is None:
-            continue
+            return "tbd"
         # Features with no safety impact (si=no) do not need a TD value
         # and must not influence the TCL result.
         si = (feature.get("si") or "").strip()
@@ -58,7 +65,8 @@ def calculate_tcl(app, need, needs, *args, **kwargs):
         elif si == "yes":
             # Safety-relevant feature without a TD value → result incomplete.
             return "tbd"
-        # si="" (undetermined) without td → skip conservatively
+        # TODO(R16): si="" (undetermined) without td is skipped. That is not
+        # conservative: the skipped feature cannot raise the TCL (M-02).
 
     if worst_td is None:
         return "tbd"
