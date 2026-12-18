@@ -25,7 +25,9 @@ def calculate_tcl(app, need, needs, *args, **kwargs):
     features are. For TI2 the worst-case TD (highest numeric value) of the
     ``td`` fields of all linked ``feature`` needs (field ``features``) is
     looked up according to ISO 26262-8:2018, clause 11.4.5, Table 3.
-    Features with ``si`` = ``no`` are skipped.
+    Features with ``si`` = ``no`` are skipped. Features with ``si`` unset
+    (undetermined) and no numeric TD are skipped too, which is not
+    conservative: such a feature cannot raise the TCL.
 
     Returns ``"tbd"`` when TI is missing or invalid. For TI2 it also returns
     ``"tbd"`` when there are no linked features, a linked feature ID is
@@ -63,8 +65,8 @@ def calculate_tcl(app, need, needs, *args, **kwargs):
         elif si == "yes":
             # Safety-relevant feature without a TD value → result incomplete.
             return "tbd"
-        # si="" (undetermined) without td is skipped. That is not
-        # conservative: the skipped feature cannot raise the TCL.
+        # TODO(R16): si="" (undetermined) without td is skipped. That is not
+        # conservative: the skipped feature cannot raise the TCL (M-02).
 
     if worst_td is None:
         return "tbd"

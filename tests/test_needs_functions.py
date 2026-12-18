@@ -49,3 +49,24 @@ def test_missing_or_invalid_ti_gives_tbd(ti):
     if ti is not None:
         need["ti"] = ti
     assert calculate_tcl(None, need, _features(FE_A="1")) == "tbd"
+
+
+@pytest.mark.parametrize("td", ["", "3"])
+def test_ti2_skips_feature_with_si_no(td):
+    need = {"ti": "2", "features": ["FE_A", "FE_B"]}
+    needs = {"FE_A": {"si": "yes", "td": "1"}, "FE_B": {"si": "no", "td": td}}
+    assert calculate_tcl(None, need, needs) == "1"
+
+
+def test_ti2_skips_undetermined_si_without_td():
+    # Not conservative: the undetermined feature cannot raise the TCL.
+    # Pinned until R16 changes it on purpose.
+    need = {"ti": "2", "features": ["FE_A", "FE_B"]}
+    needs = {"FE_A": {"si": "yes", "td": "1"}, "FE_B": {"si": ""}}
+    assert calculate_tcl(None, need, needs) == "1"
+
+
+def test_ti2_si_yes_without_td_gives_tbd():
+    need = {"ti": "2", "features": ["FE_A", "FE_B"]}
+    needs = {"FE_A": {"si": "yes", "td": "1"}, "FE_B": {"si": "yes"}}
+    assert calculate_tcl(None, need, needs) == "tbd"
